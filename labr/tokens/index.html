@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Цены всех тайм-токенов из калькулятора LABR в LABR и евро по открытым заявкам Stellar.">
+<title>Цены тайм-токенов · Монтелиберо</title>
+<style>
+  :root { color-scheme: light; font: 100%/1.5 system-ui, -apple-system, sans-serif; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #f3f5fa; color: #1c202b; }
+  main { width: min(58rem, calc(100% - 2.5rem)); margin: 0 auto; padding: 3.25rem 0 2rem; }
+  a { color: #3f45ab; text-underline-offset: .19em; }
+  .back { display: inline-block; margin-bottom: 1.3rem; font-weight: 650; }
+  h1 { margin: 0; font: 400 clamp(2.2rem, 6.5vw, 4.25rem)/1.03 Georgia, serif; letter-spacing: -.048em; }
+  .intro { max-width: 43rem; margin: .9rem 0 1.2rem; color: #555e70; }
+  .feed { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem 1rem; margin-bottom: .85rem; }
+  #status { margin: 0; color: #555e70; font-size: .875rem; }
+  button {
+    font: 680 .875rem/1.5 system-ui, -apple-system, sans-serif; color: #3f45ab; cursor: pointer;
+    padding: .28rem .64rem; border: 1px solid #bfc5e0; border-radius: .48rem; background: #f8f9ff;
+  }
+  button:hover { background: #ebeeff; }
+  button:disabled { cursor: default; opacity: .6; }
+  :focus-visible { outline: 3px solid #635de0; outline-offset: 3px; }
+  .prices { border: 1px solid #dce0e9; border-radius: .85rem; background: #fff; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td { padding: .68rem 1rem; border-bottom: 1px solid #dce0e9; vertical-align: top; overflow-wrap: anywhere; }
+  thead th { background: #f8f9ff; color: #555e70; font-size: .85rem; }
+  th:first-child { width: 48%; text-align: start; }
+  tbody th { font-weight: 680; }
+  .source { display: block; color: #555e70; font-size: .81rem; font-weight: 400; }
+  th + th, td { text-align: end; }
+  td { font-variant-numeric: tabular-nums; }
+  tbody tr:last-child > * { border-bottom: 0; }
+  @media (max-width: 42rem) {
+    main { width: calc(100% - 1.5rem); padding-top: 1.85rem; }
+    th, td { padding: .58rem .48rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../">К калькулятору LABR</a>
+  <h1>Цены тайм-токенов</h1>
+  <p class="intro">Если заявок на выкуп нет, оценка берётся по цене продажи токена фондом. Эквивалент в евро рассчитан по цене продажи LABR за EURMTL.</p>
+  <div class="feed">
+    <p id="status" role="status">Загружаем заявки из Stellar…</p>
+    <button id="refresh" type="button" disabled>Обновить</button>
+  </div>
+  <div class="prices" id="prices" hidden>
+    <table aria-label="Цены за один тайм-токен">
+      <thead><tr><th scope="col">Тайм-токен</th><th scope="col">LABR за 1 токен</th><th scope="col">€ за 1 токен</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <noscript>Включите JavaScript, чтобы загрузить цены.</noscript>
+</main>
+<script type="module">
+import {UNIT, timeFormat, formatRate, formatRoundedAmount, catalogEntries, loadMarket} from '../market.js?v=1';
+
+const status = document.getElementById('status');
+const refresh = document.getElementById('refresh');
+const prices = document.getElementById('prices');
+const rows = document.getElementById('rows');
+
+function renderPrices(catalog, euroRate) {
+  const entries = catalogEntries(catalog).map(({asset, label}) => {
+    const buy = asset.offers[0];
+    const fundSale = asset.fundSales[0];
+    const price = buy ? {n: buy.d, d: buy.n} : fundSale;
+    const row = document.createElement('tr');
+    const token = document.createElement('th');
+    token.scope = 'row';
+    token.textContent = label;
+    const source = document.createElement('span');
+    source.className = 'source';
+    source.textContent = buy ? 'Лучшая заявка на выкуп' : fundSale ? 'Цена продажи фонда' : 'Нет заявок';
+    token.append(source);
+    row.append(token);
+    const labr = row.insertCell();
+    labr.textContent = '—';
+    if (price) {
+      labr.textContent = buy ? formatRate(price.n, price.d) : '≈ ' + formatRoundedAmount(UNIT * price.n, price.d);
+    }
+    row.insertCell().textContent = price && euroRate
+      ? '≈ ' + formatRoundedAmount(UNIT * price.n * euroRate.n, price.d * euroRate.d)
+      : '—';
+    return row;
+  });
+  rows.replaceChildren(...entries);
+  prices.hidden = false;
+}
+
+async function refreshPrices() {
+  refresh.disabled = true;
+  status.textContent = 'Загружаем заявки из Stellar…';
+  try {
+    const {catalog, euroRate, fundAvailable, receivedAt} = await loadMarket();
+    renderPrices(catalog, euroRate);
+    const details = ['Данные на ' + timeFormat.format(receivedAt)];
+    if (!fundAvailable) details.push('Заявки фонда недоступны, список может быть неполным');
+    if (!euroRate) details.push('Курс LABR/EURMTL недоступен');
+    status.textContent = details.join(' · ');
+  } catch {
+    prices.hidden = true;
+    status.textContent = 'Не удалось загрузить цены. Попробуйте обновить.';
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+refresh.addEventListener('click', refreshPrices);
+void refreshPrices();
+</script>
+</body>
+</html>

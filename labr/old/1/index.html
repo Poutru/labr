@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Расчёт обмена тайм-токенов на LABR по открытым заявкам Stellar.">
+<title>Калькулятор LABR · Монтелиберо</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #1c202b;
+    --muted: #555e70;
+    --line: #dce0e9;
+    --accent: #3f45ab;
+    --paper: #fff;
+    --night: #202541;
+    --on-night: #c8d0e9;
+    font: 100%/1.5 system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #f3f5fa; color: var(--ink); }
+  main { width: min(58rem, calc(100% - 2.5rem)); margin: 0 auto; padding: 3.25rem 0 2rem; }
+  .brand { margin: 0 0 1.3rem; color: var(--accent); font-weight: 720; }
+  h1 { margin: 0; font: 400 clamp(2.3rem, 6.5vw, 4.25rem)/1.03 Georgia, serif; letter-spacing: -.048em; }
+  .intro { max-width: 39rem; margin: .9rem 0 1.7rem; color: var(--muted); }
+  .calculator {
+    display: grid; grid-template-columns: 1fr 1.07fr; background: var(--paper);
+    border: 1px solid var(--line); border-radius: 1.25rem; overflow: hidden;
+    box-shadow: 0 .9rem 2.8rem #27345b0b;
+  }
+  .inputs, .result { min-width: 0; padding: clamp(1.25rem, 4vw, 2rem); }
+  .inputs { display: flex; flex-direction: column; justify-content: center; gap: .82rem; min-height: 18.5rem; }
+  label { display: block; margin-bottom: .36rem; font-size: .92rem; font-weight: 690; }
+  .token-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .65rem; }
+  .token-label a { font-size: .875rem; margin-bottom: .36rem; }
+  select, input, button { font: inherit; }
+  select, .amount-box {
+    width: 100%; min-height: 3.18rem; border: 1px solid #aab1c2;
+    border-radius: .62rem; background: #fafbfe; color: var(--ink);
+  }
+  select {
+    appearance: none; padding: .65rem 2.2rem .65rem .78rem; font-weight: 650; cursor: pointer;
+  }
+  .select-box { position: relative; }
+  .select-box::after {
+    content: ""; position: absolute; top: 1.15rem; right: 1.02rem;
+    width: .48rem; height: .48rem; border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted); transform: rotate(45deg); pointer-events: none;
+  }
+  .amount-box { display: flex; align-items: center; }
+  .amount-box input {
+    min-width: 0; width: 100%; border: 0; background: transparent; color: inherit;
+    padding: .65rem .78rem; border-radius: .62rem; font-weight: 670;
+    font-variant-numeric: tabular-nums;
+  }
+  .amount-box span { padding-right: .78rem; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+  .asset-link, .hint, .input-error { margin: .38rem 0 0; min-height: 1.2rem; font-size: .875rem; }
+  .asset-link, .hint { color: var(--muted); }
+  .input-error { color: #a02440; }
+  .input-info { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+  a, button { color: var(--accent); }
+  a { text-underline-offset: .19em; }
+  button {
+    cursor: pointer; padding: .28rem .64rem; border: 1px solid #bfc5e0;
+    border-radius: .48rem; background: #f8f9ff; font-size: .875rem; font-weight: 680;
+  }
+  button:hover { background: #ebeeff; }
+  button:disabled { cursor: default; opacity: .6; }
+  :focus-visible { outline: 3px solid #635de0; outline-offset: 3px; }
+  .result {
+    display: flex; flex-direction: column; position: relative; isolation: isolate; overflow: hidden;
+    background: var(--night); color: var(--on-night);
+  }
+  .result::before {
+    content: ""; position: absolute; z-index: -1; right: -8rem; bottom: -11rem;
+    width: 27rem; aspect-ratio: 1; border-radius: 50%;
+    background: repeating-radial-gradient(circle, transparent 0 1.75rem, #9daefa1c 1.78rem 1.82rem);
+    pointer-events: none;
+  }
+  .result h2 { margin: 0; font-size: 1rem; font-weight: 650; color: #e1e7ff; }
+  .value { display: flex; gap: .56rem; align-items: baseline; flex-wrap: wrap; margin: .38rem 0 .12rem; }
+  .value strong {
+    color: #fff; font: 400 clamp(2.25rem, 5.6vw, 4rem)/1.12 Georgia, serif;
+    letter-spacing: -.055em; overflow-wrap: anywhere; font-variant-numeric: lining-nums tabular-nums;
+  }
+  .value span { font-weight: 630; }
+  .euro { margin: 0 0 .25rem; font-size: .93rem; }
+  .message { min-height: 2.85rem; margin: .2rem 0 .65rem; font-size: .93rem; }
+  .metrics { margin: auto 0 0; border-top: 1px solid #515776; padding-top: .55rem; }
+  .metrics > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem .75rem; padding: .22rem 0; }
+  dt { font-size: .875rem; }
+  dd { margin: 0; color: #fff; font-size: .875rem; font-weight: 690; text-align: end; }
+  .feed {
+    display: flex; flex-wrap: wrap; gap: .6rem 1rem; justify-content: space-between;
+    align-items: center; margin: 1rem 0 0; color: var(--muted); font-size: .875rem;
+  }
+  .feed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+  .feed-state { margin: 0; }
+  .dot { display: inline-block; width: .52rem; height: .52rem; border-radius: 50%; margin: 0 .45rem .07rem 0; background: #8a92a5; }
+  .dot[data-status="live"] { background: #278458; }
+  .dot[data-status="error"] { background: #a02440; }
+  .labr-prices, .reverse, .offers { margin-top: 1.2rem; padding: 0 1rem .12rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); }
+  .labr-prices { padding: .85rem 1rem; }
+  .labr-prices h2 { margin: 0; font-size: .93rem; }
+  .labr-prices dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: .5rem 0 0; }
+  .labr-prices dt { color: var(--muted); }
+  .labr-prices dd { margin-top: .12rem; color: var(--ink); font-size: 1rem; text-align: start; font-variant-numeric: tabular-nums; }
+  .reverse { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem 1rem; padding: .85rem 1rem; }
+  .reverse h2 { margin: 0; font-size: .93rem; }
+  .reverse p { margin: 0; color: var(--muted); font-size: .875rem; }
+  .reverse strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+  summary { padding: .76rem 0; cursor: pointer; font-weight: 680; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 .6rem; font-size: .9rem; }
+  th, td { padding: .57rem .46rem; border-top: 1px solid var(--line); text-align: start; }
+  th { color: var(--muted); font-size: .83rem; font-weight: 690; }
+  td { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  footer { margin-top: 1.2rem; font-size: .875rem; color: var(--muted); }
+  footer a { white-space: nowrap; }
+  @media (max-width: 42rem) {
+    main { padding-top: 1.85rem; }
+    .brand { margin-bottom: .85rem; }
+    .intro { margin-bottom: 1.25rem; }
+    .calculator { grid-template-columns: 1fr; }
+    .inputs { min-height: auto; }
+    .result { min-height: 14rem; }
+    th, td { padding: .44rem .23rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Монтелиберо</p>
+  <h1>Калькулятор LABR</h1>
+  <p class="intro">Сколько LABR можно получить за тайм-токены по открытым заявкам в Stellar.</p>
+
+  <section class="calculator" aria-label="Расчёт обмена">
+    <div class="inputs">
+      <div>
+        <div class="token-label">
+          <label for="token">Тайм-токен</label>
+          <a href="/labr/tokens/">Цены всех токенов</a>
+        </div>
+        <div class="select-box">
+          <select id="token" aria-describedby="asset-info"></select>
+        </div>
+        <p id="asset-info" class="asset-link"><a id="asset-link" target="_blank" rel="noopener noreferrer"></a></p>
+      </div>
+
+      <div>
+        <label for="amount">Сколько отдаёте</label>
+        <div class="amount-box">
+          <input id="amount" inputmode="decimal" type="text" autocomplete="off" maxlength="24" value="1" aria-describedby="input-error">
+          <span id="amount-unit" aria-hidden="true"></span>
+        </div>
+        <div class="input-info">
+          <p id="input-error" class="input-error"></p>
+          <button id="max" type="button" hidden>Весь объём</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="result" aria-live="polite" aria-atomic="true">
+      <h2 id="result-title">Можно получить</h2>
+      <div class="value"><strong id="result">—</strong><span>LABR</span></div>
+      <p class="euro" id="euro" hidden></p>
+      <p class="message" id="message">Загружаем заявки из Stellar…</p>
+      <dl class="metrics" id="metrics" hidden>
+        <div><dt>Лучший курс за 1 токен</dt><dd id="best"></dd></div>
+        <div><dt>Выкупают до</dt><dd id="capacity"></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <div class="feed">
+    <p class="feed-state" role="status"><span id="dot" class="dot"></span><span id="status">Подключаемся к Stellar</span></p>
+    <div class="feed-actions">
+      <a id="market-link" target="_blank" rel="noopener noreferrer">Заявки в Stellar</a>
+      <button id="refresh" type="button" disabled>Обновить</button>
+    </div>
+  </div>
+
+  <section class="labr-prices" aria-labelledby="labr-prices-title">
+    <h2 id="labr-prices-title">Цена 1 LABR</h2>
+    <dl aria-live="polite">
+      <div><dt>Покупают LABR</dt><dd id="labr-bid">Загружается…</dd></div>
+      <div><dt>Продают LABR</dt><dd id="labr-ask">Загружается…</dd></div>
+    </dl>
+  </section>
+
+  <section class="reverse" id="reverse" aria-labelledby="reverse-title" hidden>
+    <h2 id="reverse-title"></h2>
+    <p><strong id="reverse-rate"></strong> за 1 токен · <span id="reverse-volume"></span></p>
+  </section>
+
+  <details id="offer-details" class="offers" hidden>
+    <summary id="offer-count">Заявки на выкуп</summary>
+    <table>
+      <thead><tr><th scope="col">Покупатель</th><th scope="col">LABR за 1 токен</th><th scope="col">Выкупает до</th></tr></thead>
+      <tbody id="offer-rows"></tbody>
+    </table>
+  </details>
+
+  <footer>Калькулятор учитывает заявки с лучшим курсом первыми. <a href="https://monte.wiki/ru/LABR" target="_blank" rel="noopener noreferrer">О фонде LABR</a></footer>
+  <noscript>Включите JavaScript, чтобы загрузить заявки и рассчитать сумму.</noscript>
+</main>
+<script type="module">
+import {
+  HORIZONS, LABR_ISSUER, CADABR_ISSUER, POUTRU, UNIT, MAX_AMOUNT, timeFormat,
+  assetKey, shortAddress, min, parseAmount, formatAmount, formatRate, formatRoundedAmount,
+  offerUrl, buyCapacity, quote, buildCatalog, catalogEntries, loadMarket,
+} from '/labr/market.js?v=1';
+
+const ids = ['token', 'amount', 'asset-link', 'amount-unit', 'input-error', 'max', 'result-title', 'result', 'euro', 'message', 'metrics',
+  'best', 'capacity', 'dot', 'status', 'market-link', 'refresh', 'offer-details', 'offer-count', 'offer-rows',
+  'labr-bid', 'labr-ask', 'reverse', 'reverse-title', 'reverse-rate', 'reverse-volume'];
+const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
+
+let catalog = buildCatalog([], []);
+let currentBook = null;
+let loading = false;
+
+function renderAssets(selected) {
+  const active = document.createElement('optgroup');
+  active.label = 'Есть заявки';
+  const inactive = document.createElement('optgroup');
+  inactive.label = 'Без заявок';
+  for (const {asset: token, label} of catalogEntries(catalog)) {
+    (token.offers.length ? active : inactive).append(new Option(label, assetKey(token)));
+  }
+  ui.token.replaceChildren(...[active, inactive].filter(group => group.children.length));
+  ui.token.value = catalog.has(selected) ? selected : assetKey(POUTRU);
+}
+
+function renderOrders(asset, offers) {
+  ui['offer-details'].hidden = !offers.length;
+  ui['offer-count'].textContent = 'Заявки на выкуп (' + offers.length + ')';
+  const rows = offers.map(offer => {
+    const row = document.createElement('tr');
+    const buyer = row.insertCell();
+    const link = document.createElement('a');
+    link.href = 'https://stellar.expert/explorer/public/account/' + offer.seller;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = offer.seller === LABR_ISSUER || offer.seller === CADABR_ISSUER
+      ? 'Фонд LABR' : shortAddress(offer.seller);
+    buyer.append(link);
+    row.insertCell().textContent = formatRate(offer.d, offer.n);
+    row.insertCell().textContent = formatAmount(buyCapacity(offer)) + ' ' + asset.code;
+    return row;
+  });
+  ui['offer-rows'].replaceChildren(...rows);
+}
+
+function renderEuro(n, d) {
+  const rate = currentBook.euroRate;
+  ui.euro.textContent = rate
+    ? '≈ ' + formatRoundedAmount(n * rate.n, d * rate.d) + ' € по цене продажи LABR за EURMTL'
+    : 'Курс LABR/EURMTL недоступен.';
+  ui.euro.hidden = false;
+}
+
+function renderLabrPrices() {
+  const missing = currentBook?.euroQuotes ? 'Нет заявок' : 'Курс недоступен';
+  const bid = currentBook?.euroQuotes?.bid;
+  const ask = currentBook?.euroRate;
+  ui['labr-bid'].textContent = bid ? '≈ ' + formatRoundedAmount(UNIT * bid.n, bid.d) + ' €' : missing;
+  ui['labr-ask'].textContent = ask ? '≈ ' + formatRoundedAmount(UNIT * ask.n, ask.d) + ' €' : missing;
+}
+
+function renderQuote() {
+  const asset = catalog.get(ui.token.value) ?? POUTRU;
+  const offers = currentBook ? asset.offers ?? [] : [];
+  const sale = asset.fundSales?.[0];
+  const cap = offers.reduce((total, offer) => total + buyCapacity(offer), 0n);
+  const quantity = parseAmount(ui.amount.value);
+  const invalid = ui.amount.value.trim() !== '' && !quantity;
+  ui['amount-unit'].textContent = asset.code;
+  ui['input-error'].textContent = invalid ? 'Укажите положительное число до 7 знаков после запятой.' : '';
+  ui.amount.setAttribute('aria-invalid', String(invalid));
+  ui['asset-link'].textContent = 'Эмитент ' + shortAddress(asset.issuer);
+  ui['asset-link'].href = 'https://stellar.expert/explorer/public/asset/' + asset.code + '-' + asset.issuer;
+  ui['market-link'].href = offerUrl(currentBook?.origin ?? HORIZONS[0], '/offers', assetKey(asset)).href;
+  ui.max.hidden = !offers.length;
+  ui['result-title'].textContent = 'Можно получить';
+  ui.result.textContent = '—';
+  ui.euro.hidden = true;
+  ui.metrics.hidden = !offers.length;
+  if (offers.length) {
+    ui.best.textContent = formatRate(offers[0].d, offers[0].n) + ' LABR';
+    ui.capacity.textContent = formatAmount(cap) + ' ' + asset.code;
+  }
+
+  if (!currentBook) {
+    ui.message.textContent = loading ? 'Загружаем заявки из Stellar…' : 'Не удалось получить заявки. Попробуйте обновить.';
+  } else if (!offers.length && !sale) {
+    ui.message.textContent = 'Сейчас заявок на покупку ' + asset.code + ' за LABR нет.';
+  } else if (!quantity) {
+    ui.message.textContent = 'Укажите количество токенов для расчёта.';
+  } else if (!offers.length) {
+    const estimate = quantity * sale.n;
+    ui['result-title'].textContent = 'Примерно';
+    ui.result.textContent = formatRoundedAmount(estimate, sale.d);
+    renderEuro(estimate, sale.d);
+    ui.message.textContent = 'За ' + formatAmount(quantity) + ' ' + asset.code +
+      ' по лучшей цене продажи фонда. Сейчас заявок на выкуп нет.';
+  } else {
+    const {received, remaining} = quote(offers, quantity);
+    ui.result.textContent = formatAmount(received);
+    renderEuro(received, 1n);
+    if (remaining) {
+      ui.message.textContent = 'По заявкам можно обменять ' + formatAmount(quantity - remaining) + ' ' + asset.code +
+        '. Остаток составит ' + formatAmount(remaining) + ' ' + asset.code + '.';
+    } else {
+      ui.message.textContent = 'За ' + formatAmount(quantity) + ' ' + asset.code + ' по текущим заявкам.';
+    }
+  }
+}
+
+function renderSelection() {
+  const asset = catalog.get(ui.token.value) ?? POUTRU;
+  renderOrders(asset, currentBook ? asset.offers ?? [] : []);
+  const sale = currentBook ? asset.fundSales?.[0] : null;
+  ui.reverse.hidden = !sale;
+  if (sale) {
+    const atBestPrice = asset.fundSales.filter(offer => offer.n * sale.d === sale.n * offer.d);
+    const available = atBestPrice.reduce((sum, offer) => sum + offer.amount, 0n);
+    ui['reverse-title'].textContent = 'Фонд продаёт ' + asset.code;
+    ui['reverse-rate'].textContent = formatRate(sale.n, sale.d) + ' LABR';
+    ui['reverse-volume'].textContent = 'в продаже ' + formatAmount(available) + ' ' + asset.code;
+  }
+  renderQuote();
+}
+
+async function loadBook() {
+  if (loading) return;
+  loading = true;
+  const selected = ui.token.value;
+  ui.refresh.disabled = true;
+  ui.dot.dataset.status = 'loading';
+  ui.status.textContent = 'Обновляем заявки…';
+
+  try {
+    currentBook = await loadMarket();
+    catalog = currentBook.catalog;
+    renderAssets(ui.token.value || selected);
+    ui.dot.dataset.status = 'live';
+    ui.status.textContent = 'Данные на ' + timeFormat.format(currentBook.receivedAt);
+  } catch {
+    currentBook = null;
+    ui.dot.dataset.status = 'error';
+    ui.status.textContent = 'Stellar недоступен';
+  } finally {
+    loading = false;
+    ui.refresh.disabled = false;
+    renderLabrPrices();
+    renderSelection();
+  }
+}
+
+ui.amount.value = ui.amount.defaultValue;
+renderAssets(assetKey(POUTRU));
+ui.token.addEventListener('change', () => {
+  ui.amount.value = ui.amount.defaultValue;
+  renderSelection();
+});
+ui.amount.addEventListener('input', renderQuote);
+ui.refresh.addEventListener('click', loadBook);
+ui.max.addEventListener('click', () => {
+  const cap = catalog.get(ui.token.value).offers.reduce((total, offer) => total + buyCapacity(offer), 0n);
+  ui.amount.value = formatAmount(min(cap, MAX_AMOUNT), false);
+  renderQuote();
+});
+void loadBook();
+</script>
+</body>
+</html>
